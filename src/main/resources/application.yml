@@ -1,0 +1,62 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: chatwoot-gateway
+  servlet:
+    multipart:
+      # MUST stay false. This service is a pass-through proxy: if Spring parses multipart
+      # bodies, it consumes the request input stream and the proxy forwards an EMPTY body —
+      # Chatwoot then creates a message with no content and no attachment, and returns 200,
+      # so the failure is silent. Disabled, the raw bytes and the boundary header pass intact.
+      enabled: false
+  config:
+    # Secrets live in application-local.yml, which is gitignored. "optional:" keeps the app
+    # starting without it (webhook verification is then simply disabled).
+    import: optional:classpath:application-local.yml
+
+gateway:
+  # Gateway listens on 8081: 8080 is taken by GreenMail's REST API (mail test rig).
+  # Where Chatwoot lives. Only the GATEWAY talks to this - the browser never does, which is the
+  # point of the gateway: Chatwoot can be firewalled off entirely.
+  chatwoot:
+    base-url: http://localhost:3000
+    # Derived from base-url when blank. Override only if the cable endpoint is elsewhere.
+    cable-url: ""
+
+  cors:
+    # Must be the exact origin, never "*": a wildcard is rejected by browsers when credentials
+    # are sent, and the session cookie IS a credential.
+    # Every origin the frontend may be served from. This list feeds BOTH the REST CORS config
+    # and the websocket handshake allowlist, so a missing entry breaks /api and /cable alike.
+    allowed-origins:
+      - http://localhost:9000
+      - http://localhost:4200
+      - http://127.0.0.1:9000
+
+  webhook:
+    # Signing secrets of every Chatwoot sender that posts to /webhooks/chatwoot.
+    # Real values live in application-local.yml (gitignored); empty here disables verification.
+    secrets: []
+
+  session:
+    # Name of the HttpOnly cookie carrying the gateway session id.
+    cookie-name: CWGW_SESSION
+    # How long a session survives without use.
+    ttl: 12h
+    # Send the cookie only over HTTPS. MUST be true in production; false here so that plain
+    # http://localhost development works.
+    secure: false
+    # Lax is right for a same-site SPA. A cross-site frontend needs None, which forces secure=true.
+    same-site: Lax
+
+logging:
+  level:
+    com.example.chatwoot.gateway: DEBUG
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
