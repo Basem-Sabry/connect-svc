@@ -38,6 +38,13 @@ public class SessionStore {
         this.ttl = properties.session().ttl();
     }
 
+    /**
+     * Creates an ordinary (non super admin) session.
+     *
+     * <p>This overload exists so that super admin can only ever be granted by passing it
+     * EXPLICITLY. A caller that forgets the flag produces a session without the privilege, which
+     * is the safe direction to fail in.
+     */
     public GatewaySession create(
             String chatwootAccessToken,
             String pubsubToken,
@@ -48,11 +55,25 @@ public class SessionStore {
             String role,
             java.util.List<GatewaySession.AccountMembership> accounts) {
 
+        return create(chatwootAccessToken, pubsubToken, userId, accountId, name, email, role, accounts, false);
+    }
+
+    public GatewaySession create(
+            String chatwootAccessToken,
+            String pubsubToken,
+            long userId,
+            long accountId,
+            String name,
+            String email,
+            String role,
+            java.util.List<GatewaySession.AccountMembership> accounts,
+            boolean superAdmin) {
+
         String id = newId();
         Instant now = Instant.now();
         GatewaySession session = new GatewaySession(
                 id, chatwootAccessToken, pubsubToken, userId, accountId,
-                name, email, role, accounts, now, now);
+                name, email, role, accounts, superAdmin, now, now);
 
         sessions.put(id, session);
         log.debug("Created session for user {} on account {}", userId, accountId);
@@ -103,7 +124,9 @@ public class SessionStore {
         GatewaySession updated = sessions.computeIfPresent(id, (key, current) -> new GatewaySession(
                 current.id(), current.chatwootAccessToken(), current.pubsubToken(),
                 current.userId(), accountId, current.name(), current.email(), role,
-                current.accounts(), current.createdAt(), Instant.now()));
+                // superAdmin is carried through unchanged: Chatwoot models it on the user row,
+                // so switching account neither grants nor removes it.
+                current.accounts(), current.superAdmin(), current.createdAt(), Instant.now()));
 
         if (updated != null) {
             log.debug("Session {} switched to account {}", abbreviate(id), accountId);

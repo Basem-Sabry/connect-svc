@@ -40,6 +40,29 @@ gateway:
     # Real values live in application-local.yml (gitignored); empty here disables verification.
     secrets: []
 
+  # --- Super admin (optional) ---------------------------------------------------------------
+  # Both blocks below are COMMENTED OUT on purpose, not set to empty strings.
+  #
+  # gateway.chatwoot-db.url switches the read-only datasource on via @ConditionalOnProperty, and
+  # an empty value still counts as "present" - which would start a connection pool with no url.
+  # Set these in application-local.yml (gitignored), never here.
+  #
+  # platform:
+  #   # Chatwoot's Platform API. Used for every super admin WRITE, so that Chatwoot's model
+  #   # callbacks and background jobs still run.
+  #   base-url: http://localhost:3000
+  #   # A PlatformApp access token. Instance-wide: it can create, modify and delete any account
+  #   # or user. Never send it to a browser, never log it, never commit it.
+  #   api-access-token: REPLACE_ME
+  #
+  # chatwoot-db:
+  #   # READ-ONLY connection to Chatwoot's Postgres, for lists and counts the Platform API cannot
+  #   # serve (it has no endpoint to list users at all). Grant this role SELECT only - the code
+  #   # has no write path, but the database privilege is the defence that survives a careless edit.
+  #   url: jdbc:postgresql://localhost:5432/chatwoot
+  #   username: chatwoot_readonly
+  #   password: REPLACE_ME
+
   session:
     # Name of the HttpOnly cookie carrying the gateway session id.
     cookie-name: CWGW_SESSION

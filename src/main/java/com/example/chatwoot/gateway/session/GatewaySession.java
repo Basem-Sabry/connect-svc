@@ -32,6 +32,17 @@ public record GatewaySession(
         String role,
         List<AccountMembership> accounts,
 
+        /**
+         * True when Chatwoot reports {@code users.type = 'SuperAdmin'} for this user.
+         *
+         * <p>Read from the sign-in response and never from the client. Chatwoot models a super
+         * admin as single-table inheritance on the users table, NOT as a role on a membership,
+         * so it is a property of the person and does not change when they switch account.
+         *
+         * <p>This gateway never grants it. It is read-only truth from Chatwoot.
+         */
+        boolean superAdmin,
+
         Instant createdAt,
         /** Updated on each request; the session expires after this plus the configured TTL. */
         Instant lastSeenAt) {
@@ -42,7 +53,7 @@ public record GatewaySession(
     public GatewaySession touch() {
         return new GatewaySession(
                 id, chatwootAccessToken, pubsubToken, userId, accountId,
-                name, email, role, accounts, createdAt, Instant.now());
+                name, email, role, accounts, superAdmin, createdAt, Instant.now());
     }
 
     public boolean isAdministrator() {

@@ -10,7 +10,9 @@ import java.util.List;
 /** Configuration for the gateway: where Chatwoot is, who may call us, and how sessions behave. */
 @Validated
 @ConfigurationProperties(prefix = "gateway")
-public record GatewayProperties(Chatwoot chatwoot, Cors cors, Session session, Webhook webhook) {
+public record GatewayProperties(
+        Chatwoot chatwoot, Cors cors, Session session, Webhook webhook,
+        Platform platform, ChatwootDb chatwootDb) {
 
     public record Webhook(
             /**
@@ -50,5 +52,48 @@ public record GatewayProperties(Chatwoot chatwoot, Cors cors, Session session, W
             Duration ttl,
             boolean secure,
             String sameSite) {
+    }
+
+    /**
+     * Credentials for Chatwoot's Platform API, used by the super admin surface for every WRITE.
+     *
+     * <p>The token belongs to a {@code PlatformApp} and is effectively instance-wide: it can
+     * create, modify and delete accounts and users. It must never be sent to a browser, written
+     * to a log, or committed. Real values live in application-local.yml, which is gitignored.
+     *
+     * <p>A PlatformApp may only act on resources registered in {@code platform_app_permissibles},
+     * so an existing account is invisible to this API until it is backfilled. See
+     * scripts/backfill-platform-permissibles.rb in the docs repo.
+     */
+    public record Platform(
+            /** Usually the same host as chatwoot.base-url. Blank disables the super admin writes. */
+            String baseUrl,
+            /** PlatformApp access token, sent as the `api_access_token` header. */
+            String apiAccessToken) {
+
+        public boolean isConfigured() {
+            return baseUrl != null && !baseUrl.isBlank()
+                    && apiAccessToken != null && !apiAccessToken.isBlank();
+        }
+    }
+
+    /**
+     * A READ-ONLY connection to Chatwoot's Postgres, for the super admin lists and counts.
+     *
+     * <p>It exists because Chatwoot's Platform API cannot serve them: it has no endpoint to list
+     * users at all, and its account index returns only this app's permissibles. Chatwoot's own
+     * super admin reads the same tables directly.
+     *
+     * <p>Reads only. Every mutation goes through the Platform API so that Chatwoot's model
+     * callbacks and background jobs still run - account creation dispatches events, and deletion
+     * goes through DeleteObjectJob rather than leaving orphaned rows behind.
+     *
+     * <p>Blank url leaves the datasource unconfigured and the gateway starts normally without it.
+     */
+    public record ChatwootDb(String url, String username, String password) {
+
+        public boolean isConfigured() {
+            return url != null && !url.isBlank();
+        }
     }
 }

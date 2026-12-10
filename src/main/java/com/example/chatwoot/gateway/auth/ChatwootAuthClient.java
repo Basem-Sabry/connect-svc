@@ -90,6 +90,14 @@ public class ChatwootAuthClient {
                 .findFirst()
                 .orElse("agent");
 
+        // Chatwoot's user payload carries `json.type resource.type` - the single-table
+        // inheritance discriminator on the users table. "SuperAdmin" is the only value that
+        // grants platform-wide access; an ordinary user has null here.
+        boolean superAdmin = "SuperAdmin".equals(data.path("type").asText(null));
+        if (superAdmin) {
+            log.info("User {} signed in as a Chatwoot super admin", data.path("id").asLong());
+        }
+
         return new AuthResult(
                 data.path("access_token").asText(),
                 data.path("pubsub_token").asText(),
@@ -98,7 +106,8 @@ public class ChatwootAuthClient {
                 data.path("name").asText(""),
                 data.path("email").asText(email),
                 role,
-                accounts);
+                accounts,
+                superAdmin);
     }
 
     public record AuthResult(
@@ -109,7 +118,9 @@ public class ChatwootAuthClient {
             String name,
             String email,
             String role,
-            List<GatewaySession.AccountMembership> accounts) {
+            List<GatewaySession.AccountMembership> accounts,
+            /** From `users.type`; see GatewaySession#superAdmin. */
+            boolean superAdmin) {
     }
 
     /** Chatwoot uses three different error shapes; this reads whichever one arrived. */

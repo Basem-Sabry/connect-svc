@@ -62,7 +62,7 @@ public class AuthController {
 
         GatewaySession session = sessions.create(
                 result.accessToken(), result.pubsubToken(), result.userId(), result.accountId(),
-                result.name(), result.email(), result.role(), result.accounts());
+                result.name(), result.email(), result.role(), result.accounts(), result.superAdmin());
 
         log.info("Signed in user {} ({}) on account {}", result.userId(), result.email(), result.accountId());
 
@@ -167,7 +167,11 @@ public class AuthController {
                 "role", session.role(),
                 "accountId", session.accountId(),
                 "accounts", accounts,
-                "isAdministrator", session.isAdministrator());
+                "isAdministrator", session.isAdministrator(),
+                // A BOOLEAN, never the privilege itself. The frontend uses it to decide what to
+                // render; every super admin endpoint re-checks the session server-side, so a
+                // client that forges this value gains nothing.
+                "isSuperAdmin", session.superAdmin());
     }
 
     private ResponseCookie sessionCookie(String value, Duration maxAge) {
