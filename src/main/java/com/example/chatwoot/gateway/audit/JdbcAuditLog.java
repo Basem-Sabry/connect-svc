@@ -65,10 +65,17 @@ public class JdbcAuditLog implements AuditLog {
     }
 
     @Override
-    public List<AuditEvent> recent(int limit, int offset) {
+    public List<AuditEvent> recent(int limit, int offset, String outcome) {
+        // Interpolating only a fixed WHERE fragment; the value itself stays a bind parameter.
+        String where = outcome == null ? "" : "WHERE outcome = ? ";
+        Object[] args = outcome == null
+                ? new Object[] { limit, offset }
+                : new Object[] { outcome, limit, offset };
+
         return db.query("SELECT at, actor_user_id, actor_email, action, target_type, target_id, "
                         + "       outcome, request_ip, detail::text AS detail "
-                        + "FROM gateway_audit_log ORDER BY at DESC, id DESC LIMIT ? OFFSET ?",
+                        + "FROM gateway_audit_log " + where
+                        + "ORDER BY at DESC, id DESC LIMIT ? OFFSET ?",
                 (rs, i) -> {
                     long targetId = rs.getLong("target_id");
                     boolean noTarget = rs.wasNull();
@@ -90,12 +97,15 @@ public class JdbcAuditLog implements AuditLog {
                             rs.getString("request_ip"),
                             detail);
                 },
-                limit, offset);
+                args);
     }
 
     @Override
-    public long count() {
-        Long total = db.queryForObject("SELECT count(*) FROM gateway_audit_log", Long.class);
+    public long count(String outcome) {
+        Long total = outcome == null
+                ? db.queryForObject("SELECT count(*) FROM gateway_audit_log", Long.class)
+                : db.queryForObject("SELECT count(*) FROM gateway_audit_log WHERE outcome = ?",
+                        Long.class, outcome);
         return total == null ? 0 : total;
     }
 

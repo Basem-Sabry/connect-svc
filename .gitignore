@@ -32,3 +32,10 @@ build/
 ### VS Code ###
 .vscode/
 application-local.yml
+
+# ...but the TEST-classpath copy is deliberately committed, and must be.
+# It shadows the developer's file so no test can reach a real database. Without it in version
+# control the leak reopens on every other machine and in CI: tests would inherit whatever local
+# datasource that machine has, and write fabricated entries into a real audit trail.
+# It holds empty strings only - see the comment at the top of the file.
+!src/test/resources/application-local.yml

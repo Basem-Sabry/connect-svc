@@ -2,6 +2,7 @@ package com.example.chatwoot.gateway.superadmin;
 
 import com.example.chatwoot.gateway.audit.AuditEvent;
 import com.example.chatwoot.gateway.audit.AuditLog;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -30,6 +31,16 @@ public class SuperAdminAuditController {
     /** Paging cap, matching the directories. */
     private static final int MAX_PAGE_SIZE = 100;
 
+    /**
+     * The outcomes {@link AuditEvent} writes.
+     *
+     * <p>Whitelisted rather than passed through. The value is a bind parameter either way, so this
+     * is not about injection - it is so a typo answers 400 instead of an empty page, which would
+     * otherwise read as "nothing matched" and be believed.
+     */
+    private static final java.util.Set<String> OUTCOMES =
+            java.util.Set.of(AuditEvent.OK, AuditEvent.REFUSED, AuditEvent.FAILED);
+
     private final AuditLog audit;
 
     public SuperAdminAuditController(AuditLog audit) {
@@ -37,20 +48,28 @@ public class SuperAdminAuditController {
     }
 
     @GetMapping
-    public Map<String, Object> list(
+    public ResponseEntity<?> list(
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "50") int pageSize) {
+            @RequestParam(defaultValue = "50") int pageSize,
+            @RequestParam(required = false) String outcome) {
+
+        if (outcome != null && !OUTCOMES.contains(outcome)) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "outcome must be one of " + OUTCOMES));
+        }
 
         int size = Math.min(Math.max(pageSize, 1), MAX_PAGE_SIZE);
         int current = Math.max(page, 1);
 
-        List<AuditEvent> events = audit.recent(size, (current - 1) * size);
+        List<AuditEvent> events = audit.recent(size, (current - 1) * size, outcome);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("events", events.stream().map(SuperAdminAuditController::view).toList());
         body.put("page", current);
         body.put("pageSize", size);
-        body.put("total", audit.count());
+        body.put("outcome", outcome);
+        // Counted under the SAME filter, or paging would offer pages that are not there.
+        body.put("total", audit.count(outcome));
         body.put("durable", audit.durable());
         body.put("backend", audit.backend());
 
@@ -60,7 +79,7 @@ public class SuperAdminAuditController {
                     + "queryable trail - see the super admin runbook.");
         }
 
-        return body;
+        return ResponseEntity.ok(body);
     }
 
     private static Map<String, Object> view(AuditEvent event) {

@@ -29,7 +29,7 @@ public class LoggingAuditLog implements AuditLog {
     }
 
     @Override
-    public List<AuditEvent> recent(int limit, int offset) {
+    public List<AuditEvent> recent(int limit, int offset, String outcome) {
         // Deliberately empty rather than throwing: the endpoint reports durable=false and an
         // empty list, which renders as "nothing to show here" plus the reason. Throwing would
         // surface as a 500 and read like a fault.
@@ -37,7 +37,7 @@ public class LoggingAuditLog implements AuditLog {
     }
 
     @Override
-    public long count() {
+    public long count(String outcome) {
         return -1;
     }
 

@@ -1,0 +1,26 @@
+# Shadows the DEVELOPER's application-local.yml for tests, and must stay empty of real hosts.
+#
+# application.yml line 17 imports `optional:classpath:application-local.yml`. On the test
+# classpath target/test-classes precedes target/classes, so this file wins and the developer's
+# machine-local one is never seen by a test.
+#
+# It exists because the alternative was discovered the hard way. Without it, every @SpringBootTest
+# that touches a super admin controller inherited the real audit datasource and wrote fabricated
+# audit rows - actors like dana@example.com - straight into the operator's real audit trail. An
+# audit log is meant to be evidence; a test suite that files entries in it is worse than no
+# suite at all. 115 such rows had accumulated before anyone looked.
+#
+# It also closes the quieter half of the same hazard: a test that silently depends on a
+# developer's local database passes on that machine and nowhere else.
+#
+# A test that genuinely wants a datasource sets it itself, as TwoDatasourcesTest does with
+# @SpringBootTest(properties = {...}). That is the only way a test should get one.
+gateway:
+  chatwoot-db:
+    url: ""
+    username: ""
+    password: ""
+  audit-db:
+    url: ""
+    username: ""
+    password: ""

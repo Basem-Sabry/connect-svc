@@ -23,11 +23,20 @@ public interface AuditLog {
      */
     void record(AuditEvent event);
 
-    /** Most recent first. */
-    List<AuditEvent> recent(int limit, int offset);
+    /**
+     * Most recent first, optionally narrowed to one outcome.
+     *
+     * <p>The filter is here rather than in the browser because the list is paged: a client-side
+     * filter would narrow only the page already loaded, so "no refusals" on page 1 would read as
+     * "no refusals at all". Finding the refusals is the routine check the runbook names, so it
+     * has to be trustworthy.
+     *
+     * @param outcome one of {@code ok}, {@code refused}, {@code failed}, or null for all
+     */
+    List<AuditEvent> recent(int limit, int offset, String outcome);
 
-    /** Total recorded, for paging. -1 when the backend cannot count. */
-    long count();
+    /** Total recorded under the same filter, for paging. -1 when the backend cannot count. */
+    long count(String outcome);
 
     /** False when records are only in the application log and cannot be read back here. */
     boolean durable();

@@ -211,10 +211,10 @@ class SuperAdminPhase5Test {
 
     @Test
     void readsBackTheTrail() throws Exception {
-        when(auditLog.recent(50, 0)).thenReturn(List.of(new AuditEvent(
+        when(auditLog.recent(50, 0, null)).thenReturn(List.of(new AuditEvent(
                 Instant.parse("2026-12-01T10:00:00Z"), 1L, "dana@example.com",
                 "account.delete", "Account", 9L, AuditEvent.OK, "10.0.0.4", Map.of())));
-        when(auditLog.count()).thenReturn(1L);
+        when(auditLog.count(null)).thenReturn(1L);
 
         mvc.perform(get("/api/superadmin/audit").cookie(new Cookie(COOKIE, superAdmin)))
                 .andExpect(status().isOk())
@@ -229,8 +229,8 @@ class SuperAdminPhase5Test {
     void saysSoWhenTheTrailIsNotDurable() throws Exception {
         when(auditLog.durable()).thenReturn(false);
         when(auditLog.backend()).thenReturn("application-log");
-        when(auditLog.recent(50, 0)).thenReturn(List.of());
-        when(auditLog.count()).thenReturn(-1L);
+        when(auditLog.recent(50, 0, null)).thenReturn(List.of());
+        when(auditLog.count(null)).thenReturn(-1L);
 
         mvc.perform(get("/api/superadmin/audit").cookie(new Cookie(COOKIE, superAdmin)))
                 .andExpect(status().isOk())
@@ -239,16 +239,61 @@ class SuperAdminPhase5Test {
                         org.hamcrest.Matchers.containsString("cannot be read back")));
     }
 
+    /** The runbook's routine check, as one request rather than SQL. */
+    @Test
+    void narrowsTheTrailToRefusalsWhenAsked() throws Exception {
+        when(auditLog.recent(50, 0, "refused")).thenReturn(List.of(new AuditEvent(
+                Instant.parse("2026-12-01T10:00:00Z"), 1L, "dana@example.com",
+                "impersonation.start", "User", 7L, AuditEvent.REFUSED, "10.0.0.4",
+                Map.of("reason", "target is a super admin"))));
+        when(auditLog.count("refused")).thenReturn(1L);
+
+        mvc.perform(get("/api/superadmin/audit?outcome=refused")
+                        .cookie(new Cookie(COOKIE, superAdmin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("refused"))
+                .andExpect(jsonPath("$.events[0].outcome").value("refused"));
+    }
+
+    /**
+     * The count has to use the same filter.
+     *
+     * <p>Otherwise the total is the unfiltered one, and the UI offers pages that hold nothing -
+     * the reader concludes records went missing.
+     */
+    @Test
+    void countsUnderTheSameFilter() throws Exception {
+        when(auditLog.recent(50, 0, "refused")).thenReturn(List.of());
+        when(auditLog.count("refused")).thenReturn(3L);
+
+        mvc.perform(get("/api/superadmin/audit?outcome=refused")
+                        .cookie(new Cookie(COOKIE, superAdmin)))
+                .andExpect(jsonPath("$.total").value(3));
+
+        verify(auditLog).count("refused");
+        verify(auditLog, never()).count(null);
+    }
+
+    /** A typo must not answer an empty page, which would be read as "nothing matched". */
+    @Test
+    void rejectsAnUnknownOutcome() throws Exception {
+        mvc.perform(get("/api/superadmin/audit?outcome=refuzed")
+                        .cookie(new Cookie(COOKIE, superAdmin)))
+                .andExpect(status().isBadRequest());
+
+        verify(auditLog, never()).recent(any(Integer.class), any(Integer.class), any());
+    }
+
     @Test
     void capsTheAuditPageSize() throws Exception {
-        when(auditLog.recent(100, 0)).thenReturn(List.of());
+        when(auditLog.recent(100, 0, null)).thenReturn(List.of());
 
         mvc.perform(get("/api/superadmin/audit?pageSize=5000")
                         .cookie(new Cookie(COOKIE, superAdmin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pageSize").value(100));
 
-        verify(auditLog).recent(100, 0);
+        verify(auditLog).recent(100, 0, null);
     }
 
     @Test
