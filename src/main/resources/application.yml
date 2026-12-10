@@ -11,6 +11,31 @@ spring:
       # Chatwoot then creates a message with no content and no attachment, and returns 200,
       # so the failure is silent. Disabled, the raw bytes and the boundary header pass intact.
       enabled: false
+  http:
+    clients:
+      # NOTE: "clients", plural. spring.http.client.* (singular) is deprecated since Boot
+      # 4.0.0 and INERT - it binds, logs nothing useful, and leaves the client with no
+      # timeout at all. The first version of this fix used the singular form and a test
+      # pointed at a silent socket hung for ten minutes, which is exactly the bug below.
+      #
+      # C9. Every outbound call crosses a real network now that Chatwoot is on EKS, and a
+      # connection that blackholes holds a servlet thread for as long as the OS lets it -
+      # which, with no timeout set, is indefinitely. Against localhost this was invisible.
+      #
+      # Set here rather than per client on purpose. All of ChatwootAuthClient,
+      # ChatwootProxyController and PlatformApiClient take the auto-configured
+      # RestClient.Builder, so one setting covers them and any client added later. Three
+      # copies of a timeouts() helper is how two of them end up disagreeing.
+      #
+      # connect is short because establishing TCP is either quick or broken. read is
+      # generous because the proxy relays arbitrary Chatwoot API calls and a slow report is
+      # not a hung one; 20s is still bounded, which is the whole point.
+      #
+      # A client needing tighter limits overrides them, as ChatwootHealthClient does with
+      # 3s/5s: a status page whose own request hangs is worse than one reporting failure.
+      # AttachmentProxyController uses a raw HttpURLConnection and sets its own 5s/30s.
+      connect-timeout: 3s
+      read-timeout: 20s
   config:
     # Secrets live in application-local.yml, which is gitignored. "optional:" keeps the app
     # starting without it (webhook verification is then simply disabled).
