@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Sign-in, sign-out and "who am I".
@@ -84,6 +85,57 @@ public class AuthController {
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, sessionCookie("", Duration.ZERO).toString())
                 .build();
+    }
+
+    public record SwitchAccountRequest(long accountId) {
+    }
+
+    /**
+     * Moves the session to another account the user already belongs to.
+     *
+     * <p>The proxy derives every upstream path from {@code session.accountId()}, so this endpoint
+     * is the ONLY way the account can change — a client cannot reach another account by altering
+     * a URL. That makes the membership check below the security of the whole thing: without it,
+     * any signed-in user could name any account id and read that tenant's data.
+     *
+     * <p>The membership list is the one Chatwoot returned at sign-in and is never taken from the
+     * request, so a user cannot widen their own access by replaying an older session.
+     *
+     * <p><b>The caller must reconnect the websocket afterwards.</b> The cable relay injects the
+     * account id into the subscribe frame when the socket opens, so a socket opened before the
+     * switch keeps streaming the PREVIOUS account's events.
+     */
+    @PostMapping("/switch-account")
+    public ResponseEntity<?> switchAccount(
+            @CookieValue(name = "${gateway.session.cookie-name}", required = false) String sessionId,
+            @Valid @RequestBody SwitchAccountRequest request) {
+
+        Optional<GatewaySession> maybeSession = sessions.find(sessionId);
+        if (maybeSession.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Not signed in"));
+        }
+        GatewaySession session = maybeSession.get();
+
+        Optional<GatewaySession.AccountMembership> target = session.accounts().stream()
+                .filter(a -> a.id() == request.accountId())
+                .findFirst();
+
+        if (target.isEmpty()) {
+            // Worth logging loudly: a well-behaved client only ever offers accounts it was given.
+            log.warn("User {} attempted to switch to account {} without membership",
+                    session.userId(), request.accountId());
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Not a member of that account"));
+        }
+
+        return sessions.replaceAccount(session.id(), target.get().id(), target.get().role())
+                .<ResponseEntity<?>>map(updated -> {
+                    log.info("User {} switched to account {} as {}",
+                            updated.userId(), updated.accountId(), updated.role());
+                    return ResponseEntity.ok(publicView(updated));
+                })
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of("message", "Not signed in")));
     }
 
     /** The current user, for a frontend restoring state after a reload. */

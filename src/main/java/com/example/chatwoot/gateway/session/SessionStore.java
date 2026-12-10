@@ -78,6 +78,39 @@ public class SessionStore {
         return Optional.of(touched);
     }
 
+    /**
+     * Re-points a live session at another account.
+     *
+     * <p>The role changes together with the id, and must: a user can be an administrator in one
+     * account and an agent in another, so carrying the old role across would misauthorise them
+     * in both directions — locking an admin out of one account, or granting admin rights in an
+     * account where they are only an agent.
+     *
+     * <p>The session id is deliberately NOT rotated. It is the same authenticated user
+     * throughout, and rotating it would invalidate the cookie mid-flight and kill the open
+     * websocket before the client had a chance to reconnect on its own terms.
+     *
+     * <p><b>Membership is not checked here.</b> The caller must do it — see
+     * {@code AuthController.switchAccount}, where the check against the session's own membership
+     * list is the whole security of the operation.
+     *
+     * @return the updated session, or empty if it expired or was removed in the meantime
+     */
+    public Optional<GatewaySession> replaceAccount(String id, long accountId, String role) {
+        if (id == null || id.isBlank()) {
+            return Optional.empty();
+        }
+        GatewaySession updated = sessions.computeIfPresent(id, (key, current) -> new GatewaySession(
+                current.id(), current.chatwootAccessToken(), current.pubsubToken(),
+                current.userId(), accountId, current.name(), current.email(), role,
+                current.accounts(), current.createdAt(), Instant.now()));
+
+        if (updated != null) {
+            log.debug("Session {} switched to account {}", abbreviate(id), accountId);
+        }
+        return Optional.ofNullable(updated);
+    }
+
     public void remove(String id) {
         if (id != null && sessions.remove(id) != null) {
             log.debug("Removed session {}", abbreviate(id));
