@@ -162,7 +162,10 @@ class SuperAdminAccessTest {
     void refusesAnUnknownSuperAdminPathWithoutProxyingIt() throws Exception {
         GatewaySession session = signIn(true);
 
-        mvc.perform(get("/api/superadmin/accounts").cookie(new Cookie(COOKIE, session.id())))
+        // Deliberately a path no phase implements. This assertion previously used
+        // /api/superadmin/accounts, which phase 1 then implemented - a good failure, but it
+        // meant the catch-all stopped being covered at exactly the moment more paths appeared.
+        mvc.perform(get("/api/superadmin/not-a-real-section").cookie(new Cookie(COOKIE, session.id())))
                 .andExpect(status().isNotFound())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("No such super admin endpoint")));
     }
