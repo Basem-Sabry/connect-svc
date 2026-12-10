@@ -112,8 +112,12 @@ public class AgentProvisioningController {
                 ? Optional.empty()
                 : sessions.find(sessionId);
         if (found.isEmpty()) {
+            // The path is echoed so the answer identifies its own source. The proxy answers an
+            // unauthenticated call with almost exactly this wording, and without this field the
+            // only way to tell which layer replied - and therefore whether this mapping still
+            // beats the proxy's /api/** - was a trailing full stop.
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("message", "Not signed in."));
+                    .body(Map.of("message", "Not signed in.", "path", "/api/agents/provision"));
         }
         GatewaySession session = found.get();
 

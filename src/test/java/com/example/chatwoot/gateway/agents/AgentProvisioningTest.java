@@ -173,7 +173,10 @@ class AgentProvisioningTest {
     void refusesWithNoSession() throws Exception {
         mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
                         .content(body("sara@example.com", "s3cret-pass", "agent")))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                // Echoed so the answer identifies which layer produced it; the proxy's own
+                // unauthenticated reply is otherwise near-identical and carries no path.
+                .andExpect(jsonPath("$.path").value(URL));
 
         verify(platform, never()).createUser(any());
     }
