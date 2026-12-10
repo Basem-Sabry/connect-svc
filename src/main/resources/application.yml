@@ -60,6 +60,19 @@ gateway:
       - http://localhost:4200
       - http://127.0.0.1:9000
 
+  agents:
+    # Whether an account ADMINISTRATOR may create an agent who is already confirmed, with a
+    # password the admin chooses, instead of Chatwoot's email invitation.
+    #
+    # It exists because the capability has a cost. Chatwoot has no account-scoped way to create
+    # a confirmed user - AgentBuilder always leaves them unconfirmed and emails confirmation
+    # instructions - so the only route is the PlatformApp token, which is instance-wide. The
+    # account-scoped membership call that follows keeps authorization, seat limits and roles in
+    # Chatwoot's hands, and every provision is audited, but this switches the whole path off
+    # without a deploy if it is ever abused.
+    #
+    # Off leaves Chatwoot's invitation flow, which is what every other deployment uses.
+    allow-preconfirmed: true
   webhook:
     # Signing secrets of every Chatwoot sender that posts to /webhooks/chatwoot.
     # Real values live in application-local.yml (gitignored); empty here disables verification.

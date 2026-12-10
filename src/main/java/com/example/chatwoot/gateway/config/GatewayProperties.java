@@ -12,7 +12,7 @@ import java.util.List;
 @ConfigurationProperties(prefix = "gateway")
 public record GatewayProperties(
         Chatwoot chatwoot, Cors cors, Session session, Webhook webhook,
-        Platform platform, ChatwootDb chatwootDb, AuditDb auditDb) {
+        Platform platform, ChatwootDb chatwootDb, AuditDb auditDb, Agents agents) {
 
     public record Webhook(
             /**
@@ -74,6 +74,31 @@ public record GatewayProperties(
         public boolean isConfigured() {
             return baseUrl != null && !baseUrl.isBlank()
                     && apiAccessToken != null && !apiAccessToken.isBlank();
+        }
+    }
+
+    /**
+     * Portal agent provisioning.
+     *
+     * @param allowPreconfirmed whether an account ADMINISTRATOR may create an agent that is
+     *     already confirmed, with a password the admin chooses, instead of Chatwoot's email
+     *     invitation.
+     *
+     *     <p>Default true. It is a flag at all because the capability has a cost: creating a
+     *     confirmed user is only possible through the PlatformApp token, which is instance-wide,
+     *     so honouring this request means the gateway briefly exercises instance-level privilege
+     *     on behalf of an account-scoped administrator. The account-scoped membership call that
+     *     follows is what keeps authorization, seat limits and roles in Chatwoot's hands, and
+     *     every provision is audited - but a single property that switches the whole thing off
+     *     without a deploy is worth having if it is ever abused.
+     *
+     *     <p>Turning it off leaves Chatwoot's invitation flow, which is the only flow today.
+     */
+    public record Agents(boolean allowPreconfirmed) {
+
+        /** Boot binds a missing section to null, and the default has to survive that. */
+        public static Agents orDefault(Agents configured) {
+            return configured == null ? new Agents(true) : configured;
         }
     }
 

@@ -57,7 +57,8 @@ class SignInSuperAdminTest {
                 new GatewayProperties.Webhook(List.of()),
                 new GatewayProperties.Platform("", ""),
                 new GatewayProperties.ChatwootDb("", "", ""),
-                new GatewayProperties.AuditDb("", "", ""));
+                new GatewayProperties.AuditDb("", "", ""),
+                new GatewayProperties.Agents(true));
 
         return new Harness(new ChatwootAuthClient(properties, builder), server);
     }
