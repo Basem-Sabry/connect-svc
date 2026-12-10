@@ -5,8 +5,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -38,17 +36,19 @@ import java.util.Set;
 @RequestMapping("/api/superadmin/users")
 public class SuperAdminUsersController {
 
-    private static final Logger log = LoggerFactory.getLogger(SuperAdminUsersController.class);
 
     /** Chatwoot's {@code AccountUser} role enum. A custom role is attached separately. */
     private static final Set<String> ROLES = Set.of("agent", "administrator");
 
     private final UserDirectory directory;
     private final PlatformApiClient platform;
+    private final SuperAdminAudit audit;
 
-    public SuperAdminUsersController(UserDirectory directory, PlatformApiClient platform) {
+    public SuperAdminUsersController(UserDirectory directory, PlatformApiClient platform,
+                                     SuperAdminAudit audit) {
         this.directory = directory;
         this.platform = platform;
+        this.audit = audit;
     }
 
     public record CreateUserRequest(
@@ -104,8 +104,9 @@ public class SuperAdminUsersController {
         JsonNode created = platform.createUser(fields);
         long id = created.path("id").asLong();
 
-        // The password is in `fields` and must never reach a log line.
-        log.info("Super admin {} {} user {}", actor(http), existed ? "matched existing" : "created", id);
+        // The password is in `fields` and must never reach a log line or an audit record.
+        audit.record(http, existed ? "user.create.matched_existing" : "user.create", "User", id,
+                Map.of("email", request.email()));
 
         Map<String, Object> body = new LinkedHashMap<>(body(created));
         body.put("alreadyExisted", existed);
@@ -126,7 +127,7 @@ public class SuperAdminUsersController {
         }
 
         JsonNode updated = platform.updateUser(id, fields);
-        log.info("Super admin {} updated user {} fields {}", actor(http), id, fields.keySet());
+        audit.record(http, "user.update", "User", id, Map.of("fields", fields.keySet()));
         return ResponseEntity.ok(body(updated));
     }
 
@@ -141,12 +142,14 @@ public class SuperAdminUsersController {
     public ResponseEntity<?> delete(@PathVariable long id, HttpServletRequest http) {
         GatewaySession session = session(http);
         if (session != null && session.userId() == id) {
+            audit.refused(http, "user.delete", "User", id, "would delete own account");
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
                     "message", "You cannot delete the account you are signed in as."));
         }
 
         platform.deleteUser(id);
-        log.warn("Super admin {} DELETED user {}", actor(http), id);
+        audit.record(http, "user.delete", "User", id,
+                Map.of("note", "queued as DeleteObjectJob by Chatwoot"));
 
         return ResponseEntity.accepted().body(Map.of(
                 "message", "Deletion queued. Chatwoot removes the user and their data in the background."));
@@ -170,8 +173,8 @@ public class SuperAdminUsersController {
         }
 
         platform.putMembership(request.accountId(), id, request.role());
-        log.info("Super admin {} set user {} to {} in account {}",
-                actor(http), id, request.role(), request.accountId());
+        audit.record(http, "membership.set", "User", id,
+                Map.of("accountId", request.accountId(), "role", request.role()));
 
         return ResponseEntity.ok(reread(id));
     }
@@ -188,12 +191,13 @@ public class SuperAdminUsersController {
 
         GatewaySession session = session(http);
         if (session != null && session.userId() == id && session.accounts().size() <= 1) {
+            audit.refused(http, "membership.remove", "User", id, "would remove own last membership");
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
                     "message", "You cannot remove your own last account membership."));
         }
 
         platform.removeMembership(accountId, id);
-        log.warn("Super admin {} removed user {} from account {}", actor(http), id, accountId);
+        audit.record(http, "membership.remove", "User", id, Map.of("accountId", accountId));
 
         return ResponseEntity.ok(reread(id));
     }
@@ -223,8 +227,4 @@ public class SuperAdminUsersController {
         return (GatewaySession) request.getAttribute(SuperAdminGuard.SESSION_ATTRIBUTE);
     }
 
-    private static String actor(HttpServletRequest request) {
-        GatewaySession session = session(request);
-        return session == null ? "unknown" : session.userId() + " (" + session.email() + ")";
-    }
 }

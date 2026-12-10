@@ -56,7 +56,8 @@ class SignInSuperAdminTest {
                 new GatewayProperties.Session("CWGW_SESSION", Duration.ofHours(12), false, "Lax"),
                 new GatewayProperties.Webhook(List.of()),
                 new GatewayProperties.Platform("", ""),
-                new GatewayProperties.ChatwootDb("", "", ""));
+                new GatewayProperties.ChatwootDb("", "", ""),
+                new GatewayProperties.AuditDb("", "", ""));
 
         return new Harness(new ChatwootAuthClient(properties, builder), server);
     }

@@ -62,12 +62,18 @@ class ImpersonationTest {
     @MockitoBean
     private AccountDirectory accounts;
 
+    private static final java.util.concurrent.atomic.AtomicLong NEXT_OPERATOR =
+            new java.util.concurrent.atomic.AtomicLong(1L);
+
     private GatewaySession operator;
 
     @BeforeEach
     void setUp() {
-        operator = sessions.create("operator-token", "pub", 1L, 1L, "Dana", "dana@example.com",
-                "administrator",
+        // A distinct operator id per test: SuperAdminRateLimiter holds one impersonation
+        // bucket per user, so a shared id would let the earlier tests in this class exhaust the
+        // allowance for the later ones.
+        operator = sessions.create("operator-token", "pub", NEXT_OPERATOR.getAndIncrement(), 1L,
+                "Dana", "dana@example.com", "administrator",
                 List.of(new GatewaySession.AccountMembership(1L, "Acme", "administrator")), true);
 
         when(platform.impersonationToken(anyLong())).thenReturn(json("""
@@ -197,7 +203,7 @@ class ImpersonationTest {
 
     @Test
     void refusesToImpersonateYourself() throws Exception {
-        mvc.perform(post("/api/superadmin/users/1/impersonate")
+        mvc.perform(post("/api/superadmin/users/" + operator.userId() + "/impersonate")
                         .cookie(new Cookie(COOKIE, operator.id())))
                 .andExpect(status().isBadRequest());
 

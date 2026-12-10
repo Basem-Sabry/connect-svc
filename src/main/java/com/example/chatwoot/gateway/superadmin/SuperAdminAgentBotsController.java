@@ -1,11 +1,8 @@
 package com.example.chatwoot.gateway.superadmin;
 
-import com.example.chatwoot.gateway.session.GatewaySession;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -54,14 +51,16 @@ import java.util.Optional;
 @RequestMapping("/api/superadmin/agent-bots")
 public class SuperAdminAgentBotsController {
 
-    private static final Logger log = LoggerFactory.getLogger(SuperAdminAgentBotsController.class);
 
     private final AgentBotDirectory directory;
     private final PlatformApiClient platform;
+    private final SuperAdminAudit audit;
 
-    public SuperAdminAgentBotsController(AgentBotDirectory directory, PlatformApiClient platform) {
+    public SuperAdminAgentBotsController(AgentBotDirectory directory, PlatformApiClient platform,
+                                        SuperAdminAudit audit) {
         this.directory = directory;
         this.platform = platform;
+        this.audit = audit;
     }
 
     /** {@code accountId} null creates an instance-wide bot, which is what Chatwoot does too. */
@@ -109,7 +108,8 @@ public class SuperAdminAgentBotsController {
             } else {
                 JsonNode upstream = platform.getAgentBot(id);
                 // Logged as an EVENT, never with the value.
-                log.info("Super admin {} revealed the access token for agent bot {}", actor(http), id);
+                // The EVENT, never the value. This is the whole point of auditing this path.
+                audit.record(http, "bot.token.reveal", "AgentBot", id, Map.of());
                 bot.put("accessToken", upstream.path("access_token").asText(null));
             }
         }
@@ -129,7 +129,7 @@ public class SuperAdminAgentBotsController {
 
         JsonNode created = platform.createAgentBot(fields);
         long id = created.path("id").asLong();
-        log.info("Super admin {} created agent bot {} ({})", actor(http), id, request.name());
+        audit.record(http, "bot.create", "AgentBot", id, Map.of("name", request.name()));
 
         // body() drops the access token Chatwoot included in its create response: the operator
         // can reveal it from the bot's page, which logs that they did.
@@ -150,7 +150,7 @@ public class SuperAdminAgentBotsController {
         }
 
         JsonNode updated = platform.updateAgentBot(id, fields);
-        log.info("Super admin {} updated agent bot {} fields {}", actor(http), id, fields.keySet());
+        audit.record(http, "bot.update", "AgentBot", id, Map.of("fields", fields.keySet()));
         return ResponseEntity.ok(body(updated));
     }
 
@@ -163,7 +163,8 @@ public class SuperAdminAgentBotsController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable long id, HttpServletRequest http) {
         platform.deleteAgentBot(id);
-        log.warn("Super admin {} DELETED agent bot {}", actor(http), id);
+        audit.record(http, "bot.delete", "AgentBot", id,
+                Map.of("note", "destroyed immediately by Chatwoot, not queued"));
         return ResponseEntity.noContent().build();
     }
 
@@ -184,8 +185,4 @@ public class SuperAdminAgentBotsController {
         return out;
     }
 
-    private static String actor(HttpServletRequest request) {
-        GatewaySession session = (GatewaySession) request.getAttribute(SuperAdminGuard.SESSION_ATTRIBUTE);
-        return session == null ? "unknown" : session.userId() + " (" + session.email() + ")";
-    }
 }

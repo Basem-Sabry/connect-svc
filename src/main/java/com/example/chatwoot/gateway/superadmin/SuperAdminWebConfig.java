@@ -25,13 +25,19 @@ public class SuperAdminWebConfig implements WebMvcConfigurer {
     public static final String PATH_PATTERN = "/api/superadmin/**";
 
     private final SuperAdminGuard guard;
+    private final SuperAdminRateLimiter rateLimiter;
 
-    public SuperAdminWebConfig(SuperAdminGuard guard) {
+    public SuperAdminWebConfig(SuperAdminGuard guard, SuperAdminRateLimiter rateLimiter) {
         this.guard = guard;
+        this.rateLimiter = rateLimiter;
     }
 
     @Override
     public void addInterceptors(@NonNull InterceptorRegistry registry) {
+        // Order is registration order, and it matters: the guard runs first so that the
+        // limiter only ever charges a REAL super admin. Reversed, an unauthenticated flood
+        // would consume a genuine operator's allowance and create a bucket per forged cookie.
         registry.addInterceptor(guard).addPathPatterns(PATH_PATTERN);
+        registry.addInterceptor(rateLimiter).addPathPatterns(PATH_PATTERN);
     }
 }

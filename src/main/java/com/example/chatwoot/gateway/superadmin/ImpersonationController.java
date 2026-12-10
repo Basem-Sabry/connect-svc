@@ -40,16 +40,19 @@ public class ImpersonationController {
     private final UserDirectory directory;
     private final PlatformApiClient platform;
     private final SessionCookies cookies;
+    private final SuperAdminAudit audit;
 
     public ImpersonationController(
             SessionStore sessions,
             UserDirectory directory,
             PlatformApiClient platform,
-            SessionCookies cookies) {
+            SessionCookies cookies,
+            SuperAdminAudit audit) {
         this.sessions = sessions;
         this.directory = directory;
         this.platform = platform;
         this.cookies = cookies;
+        this.audit = audit;
     }
 
     /**
@@ -89,6 +92,9 @@ public class ImpersonationController {
         Map<String, Object> target = maybe.get();
 
         if (Boolean.TRUE.equals(target.get("superAdmin"))) {
+            // Recorded: one super admin reaching for another's session is exactly the
+            // attempt an audit log exists to show, whether or not it succeeded.
+            audit.refused(request, "impersonation.start", "User", id, "target is a super admin");
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
                     "message", "Another super admin cannot be impersonated."));
         }
@@ -122,6 +128,8 @@ public class ImpersonationController {
         // surface can do, and it should be visible at a log level nobody filters out.
         log.warn("IMPERSONATION START super admin {} ({}) -> user {} ({}), account {}",
                 operator.userId(), operator.email(), id, target.get("email"), first.id());
+        audit.record(request, "impersonation.start", "User", id,
+                Map.of("targetEmail", String.valueOf(target.get("email")), "accountId", first.id()));
 
         setSessionCookie(response, impersonated.id());
         return ResponseEntity.ok(view(impersonated));
@@ -157,6 +165,11 @@ public class ImpersonationController {
             clearSessionCookie(response);
             log.warn("IMPERSONATION END (origin session expired) user {} -> super admin {}",
                     session.userId(), origin.byUserId());
+            // recordAs, not record: this endpoint runs on the IMPERSONATED session, so the
+            // person acting is the operator who started it, not the session's own user.
+            audit.recordAs(request, origin.byUserId(), origin.byEmail(),
+                    "impersonation.end", "User", session.userId(),
+                    Map.of("reason", "operator session expired"));
 
             return ResponseEntity.status(HttpStatus.GONE).body(Map.of(
                     "message", "Your super admin session expired while you were impersonating. "
@@ -168,6 +181,8 @@ public class ImpersonationController {
 
         log.warn("IMPERSONATION END super admin {} ({}) stopped impersonating user {}",
                 origin.byUserId(), origin.byEmail(), session.userId());
+        audit.recordAs(request, origin.byUserId(), origin.byEmail(),
+                "impersonation.end", "User", session.userId(), Map.of());
 
         return ResponseEntity.ok(Map.of(
                 "stopped", true,

@@ -1,6 +1,5 @@
 package com.example.chatwoot.gateway.superadmin;
 
-import com.example.chatwoot.gateway.session.GatewaySession;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -38,10 +37,13 @@ public class SuperAdminAccountsController {
 
     private final AccountDirectory directory;
     private final PlatformApiClient platform;
+    private final SuperAdminAudit audit;
 
-    public SuperAdminAccountsController(AccountDirectory directory, PlatformApiClient platform) {
+    public SuperAdminAccountsController(AccountDirectory directory, PlatformApiClient platform,
+                                       SuperAdminAudit audit) {
         this.directory = directory;
         this.platform = platform;
+        this.audit = audit;
     }
 
     public record CreateAccountRequest(@NotBlank String name, String locale, String domain, String supportEmail) {
@@ -108,7 +110,7 @@ public class SuperAdminAccountsController {
         JsonNode created = platform.createAccount(fields);
 
         long id = created.path("id").asLong();
-        log.info("Super admin {} created account {} ({})", actor(http), id, request.name());
+        audit.record(http, "account.create", "Account", id, Map.of("name", request.name()));
 
         return ResponseEntity.status(HttpStatus.CREATED).body(body(created));
     }
@@ -129,7 +131,8 @@ public class SuperAdminAccountsController {
         }
 
         JsonNode updated = platform.updateAccount(id, fields);
-        log.info("Super admin {} updated account {} fields {}", actor(http), id, fields.keySet());
+        // Field NAMES only - an account's domain and support email are not log material.
+        audit.record(http, "account.update", "Account", id, Map.of("fields", fields.keySet()));
 
         return ResponseEntity.ok(body(updated));
     }
@@ -142,7 +145,8 @@ public class SuperAdminAccountsController {
     @DeleteMapping("/{id}")
     public ResponseEntity<?> delete(@PathVariable long id, HttpServletRequest http) {
         platform.deleteAccount(id);
-        log.warn("Super admin {} DELETED account {}", actor(http), id);
+        audit.record(http, "account.delete", "Account", id,
+                Map.of("note", "queued as DeleteObjectJob by Chatwoot"));
 
         return ResponseEntity.accepted().body(Map.of(
                 "message", "Deletion queued. Chatwoot removes the account and its data in the background."));
@@ -166,9 +170,4 @@ public class SuperAdminAccountsController {
         return out;
     }
 
-    /** Who did it, for the log. The session is put there by the guard. */
-    private static String actor(HttpServletRequest request) {
-        GatewaySession session = (GatewaySession) request.getAttribute(SuperAdminGuard.SESSION_ATTRIBUTE);
-        return session == null ? "unknown" : session.userId() + " (" + session.email() + ")";
-    }
 }

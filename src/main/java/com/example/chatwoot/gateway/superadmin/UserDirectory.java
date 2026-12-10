@@ -2,6 +2,7 @@ package com.example.chatwoot.gateway.superadmin;
 
 import com.example.chatwoot.gateway.session.GatewaySession;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -27,9 +28,19 @@ public class UserDirectory {
 
     private static final int MAX_PAGE_SIZE = 100;
 
+    /**
+     * The READ-ONLY Chatwoot datasource, named explicitly.
+     *
+     * <p>The qualifier is load-bearing. Once an audit database is configured there are two
+     * JdbcTemplate beans, and an unqualified ObjectProvider throws
+     * NoUniqueBeanDefinitionException on every call - so enabling the audit log would break every
+     * super admin read. Neither bean is marked @Primary on purpose: an implicit winner means a
+     * future injection point silently gets the wrong database instead of failing to start.
+     */
     private final ObjectProvider<JdbcTemplate> jdbc;
 
-    public UserDirectory(ObjectProvider<JdbcTemplate> jdbc) {
+    public UserDirectory(
+            @Qualifier("chatwootReadOnlyJdbcTemplate") ObjectProvider<JdbcTemplate> jdbc) {
         this.jdbc = jdbc;
     }
 

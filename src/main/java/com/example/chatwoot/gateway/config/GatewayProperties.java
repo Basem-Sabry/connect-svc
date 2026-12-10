@@ -12,7 +12,7 @@ import java.util.List;
 @ConfigurationProperties(prefix = "gateway")
 public record GatewayProperties(
         Chatwoot chatwoot, Cors cors, Session session, Webhook webhook,
-        Platform platform, ChatwootDb chatwootDb) {
+        Platform platform, ChatwootDb chatwootDb, AuditDb auditDb) {
 
     public record Webhook(
             /**
@@ -91,6 +91,23 @@ public record GatewayProperties(
      * <p>Blank url leaves the datasource unconfigured and the gateway starts normally without it.
      */
     public record ChatwootDb(String url, String username, String password) {
+
+        public boolean isConfigured() {
+            return url != null && !url.isBlank();
+        }
+    }
+
+    /**
+     * A WRITABLE connection to a database the gateway owns, holding the super admin audit log.
+     *
+     * <p>Deliberately separate from {@link ChatwootDb}. That one is read-only in three
+     * independent layers; giving it a writable role to carry this table would undo all three,
+     * and would put a gateway-owned table inside a schema Chatwoot migrates.
+     *
+     * <p>Blank url leaves the audit log non-durable: records go to the application log only, the
+     * gateway warns at startup, and the audit endpoint reports {@code durable: false}.
+     */
+    public record AuditDb(String url, String username, String password) {
 
         public boolean isConfigured() {
             return url != null && !url.isBlank();
