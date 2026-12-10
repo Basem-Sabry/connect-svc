@@ -167,6 +167,41 @@ public class PlatformApiClient {
                 .retrieve().body(JsonNode.class));
     }
 
+    // --- agent bots ----------------------------------------------------------------------------
+
+    /**
+     * One agent bot, as Chatwoot serialises it.
+     *
+     * <p><b>This response contains the bot's access token</b> - the jbuilder ends with
+     * {@code json.access_token resource.access_token.token}. The caller decides what to do with
+     * that; see {@code SuperAdminAgentBotsController}. It must never be logged.
+     */
+    public JsonNode getAgentBot(long id) {
+        return call(() -> restClient.get().uri("/platform/api/v1/agent_bots/{id}", id)
+                .retrieve().body(JsonNode.class));
+    }
+
+    public JsonNode createAgentBot(Map<String, Object> fields) {
+        return call(() -> restClient.post().uri("/platform/api/v1/agent_bots")
+                .body(nonNull(fields)).retrieve().body(JsonNode.class));
+    }
+
+    public JsonNode updateAgentBot(long id, Map<String, Object> fields) {
+        return call(() -> restClient.patch().uri("/platform/api/v1/agent_bots/{id}", id)
+                .body(nonNull(fields)).retrieve().body(JsonNode.class));
+    }
+
+    /**
+     * Deletes a bot.
+     *
+     * <p>Unlike accounts and users this is {@code @resource.destroy!} rather than a queued
+     * {@code DeleteObjectJob}, so it really is gone when this returns.
+     */
+    public void deleteAgentBot(long id) {
+        call(() -> restClient.delete().uri("/platform/api/v1/agent_bots/{id}", id)
+                .retrieve().body(String.class));
+    }
+
     // --- memberships ---------------------------------------------------------------------------
 
     /**
