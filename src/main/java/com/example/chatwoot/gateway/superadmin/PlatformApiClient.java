@@ -114,6 +114,89 @@ public class PlatformApiClient {
                 .retrieve().body(String.class));
     }
 
+    // --- users ---------------------------------------------------------------------------------
+
+    public JsonNode getUser(long id) {
+        return call(() -> restClient.get().uri("/platform/api/v1/users/{id}", id)
+                .retrieve().body(JsonNode.class));
+    }
+
+    public JsonNode createUser(Map<String, Object> fields) {
+        return call(() -> restClient.post().uri("/platform/api/v1/users")
+                .body(nonNull(fields)).retrieve().body(JsonNode.class));
+    }
+
+    public JsonNode updateUser(long id, Map<String, Object> fields) {
+        return call(() -> restClient.patch().uri("/platform/api/v1/users/{id}", id)
+                .body(nonNull(fields)).retrieve().body(JsonNode.class));
+    }
+
+    /** Queued through {@code DeleteObjectJob}, like account deletion. */
+    public void deleteUser(long id) {
+        call(() -> restClient.delete().uri("/platform/api/v1/users/{id}", id)
+                .retrieve().body(String.class));
+    }
+
+    /**
+     * Fetches the credential used to view Chatwoot as this user.
+     *
+     * <p>This endpoint, not {@code users#login}, and the difference is not cosmetic.
+     * {@code users#login} returns an SSO link whose token Chatwoot marks {@code 'normal'}, because
+     * only {@code generate_sso_link_with_impersonation} marks one {@code 'impersonation'} and that
+     * is reachable solely from Chatwoot's own Administrate view. Redeeming a {@code 'normal'}
+     * token at {@code POST /auth/sign_in} then runs the full password-login path, which:
+     *
+     * <ul>
+     *   <li>calls {@code enforce_session_limit_for_password_login} - and since our request carries
+     *       no browser user agent, that calls {@code evict_oldest_session}, <b>signing the real
+     *       person out of one of their own devices</b> once they hold 25 tokens; and</li>
+     *   <li>calls {@code track_user_session}, recording the operator's visit as a session of the
+     *       user's own, from the gateway's address.</li>
+     * </ul>
+     *
+     * <p>{@code users#token} touches none of that: it reads the user's existing access token and
+     * renders it. No sign-in, no eviction, no session row.
+     *
+     * <p><b>The cost of that choice.</b> What comes back is the user's permanent personal access
+     * token, not a short-lived device token, so it cannot be revoked without also breaking that
+     * user's own API access. It is held only in the gateway session, never logged and never sent
+     * to the browser - the same handling as every other Chatwoot token here.
+     */
+    public JsonNode impersonationToken(long userId) {
+        return call(() -> restClient.post().uri("/platform/api/v1/users/{id}/token", userId)
+                .retrieve().body(JsonNode.class));
+    }
+
+    // --- memberships ---------------------------------------------------------------------------
+
+    /**
+     * Adds a user to an account, or changes their role in it.
+     *
+     * <p>Chatwoot's endpoint is {@code find_or_initialize_by(user_id:)} followed by
+     * {@code update!}, so one call covers both. Note that it needs BOTH the account and the user
+     * to be permissible.
+     */
+    public JsonNode putMembership(long accountId, long userId, String role) {
+        return call(() -> restClient.post()
+                .uri("/platform/api/v1/accounts/{id}/account_users", accountId)
+                .body(Map.of("user_id", userId, "role", role))
+                .retrieve().body(JsonNode.class));
+    }
+
+    /**
+     * Removes a user from an account.
+     *
+     * <p>Chatwoot routes this as a DELETE on the <b>collection</b> with the user id in the body,
+     * not as a DELETE on a member path - see {@code collection { delete :destroy }} in routes.rb.
+     * A member-path DELETE would 404.
+     */
+    public void removeMembership(long accountId, long userId) {
+        call(() -> restClient.method(org.springframework.http.HttpMethod.DELETE)
+                .uri("/platform/api/v1/accounts/{id}/account_users", accountId)
+                .body(Map.of("user_id", userId))
+                .retrieve().body(String.class));
+    }
+
     /**
      * Drops null values. A PATCH that sent {@code null} for every untouched field would blank
      * the account's domain and support email as a side effect of renaming it.

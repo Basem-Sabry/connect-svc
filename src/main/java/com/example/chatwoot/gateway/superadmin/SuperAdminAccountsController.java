@@ -9,7 +9,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -147,29 +146,6 @@ public class SuperAdminAccountsController {
 
         return ResponseEntity.accepted().body(Map.of(
                 "message", "Deletion queued. Chatwoot removes the account and its data in the background."));
-    }
-
-    // --- failure translation ------------------------------------------------------------------
-    // Each upstream problem keeps its own identity, because each has a different fix.
-
-    @ExceptionHandler(AccountDirectory.DirectoryUnavailable.class)
-    public ResponseEntity<?> onNoDatabase(AccountDirectory.DirectoryUnavailable e) {
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", e.getMessage()));
-    }
-
-    @ExceptionHandler(PlatformApiClient.PlatformNotConfigured.class)
-    public ResponseEntity<?> onNoPlatform(PlatformApiClient.PlatformNotConfigured e) {
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("message", e.getMessage()));
-    }
-
-    @ExceptionHandler(PlatformApiClient.PlatformAccessDenied.class)
-    public ResponseEntity<?> onNotPermissible(PlatformApiClient.PlatformAccessDenied e) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", e.getMessage()));
-    }
-
-    @ExceptionHandler(PlatformApiClient.PlatformCallFailed.class)
-    public ResponseEntity<?> onPlatformFailure(PlatformApiClient.PlatformCallFailed e) {
-        return ResponseEntity.status(e.status()).body(Map.of("message", e.getMessage()));
     }
 
     private static void putIfPresent(Map<String, Object> fields, String key, String value) {

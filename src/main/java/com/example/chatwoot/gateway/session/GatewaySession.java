@@ -43,6 +43,14 @@ public record GatewaySession(
          */
         boolean superAdmin,
 
+        /**
+         * Non-null only while this session is viewing Chatwoot as somebody else.
+         *
+         * <p>Kept as one nested value rather than three loose fields so that "is this an
+         * impersonation?" is a single null check that cannot be half-answered.
+         */
+        Impersonation impersonation,
+
         Instant createdAt,
         /** Updated on each request; the session expires after this plus the configured TTL. */
         Instant lastSeenAt) {
@@ -50,10 +58,27 @@ public record GatewaySession(
     public record AccountMembership(long id, String name, String role) {
     }
 
+    /**
+     * Who started an impersonation, and how to get back out of it.
+     *
+     * @param byUserId         the super admin who started it, for the audit line
+     * @param byEmail          their email, shown in the banner so the operator can see whose
+     *                         authority is being used
+     * @param returnSessionId  their own still-live session. Ending impersonation swaps the
+     *                         cookie back to it rather than forcing a fresh sign-in.
+     */
+    public record Impersonation(long byUserId, String byEmail, String returnSessionId) {
+    }
+
+    /** True while this session is viewing Chatwoot as another user. */
+    public boolean isImpersonating() {
+        return impersonation != null;
+    }
+
     public GatewaySession touch() {
         return new GatewaySession(
                 id, chatwootAccessToken, pubsubToken, userId, accountId,
-                name, email, role, accounts, superAdmin, createdAt, Instant.now());
+                name, email, role, accounts, superAdmin, impersonation, createdAt, Instant.now());
     }
 
     public boolean isAdministrator() {

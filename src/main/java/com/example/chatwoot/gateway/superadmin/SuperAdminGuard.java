@@ -61,6 +61,20 @@ public class SuperAdminGuard implements HandlerInterceptor {
         }
 
         GatewaySession session = maybeSession.get();
+
+        // An impersonated session must never reach this surface, even in the impossible case
+        // that it carried the super admin flag. SessionStore#createImpersonated hard-codes the
+        // flag to false, so this is redundant today - and it is written down anyway, because
+        // the consequence of the two ever disagreeing is that an operator's platform-wide
+        // authority stays live while the audit trail names the person being impersonated.
+        if (session.isImpersonating()) {
+            log.warn("Impersonated session (user {}, started by {}) attempted super admin request {} {}",
+                    session.userId(), session.impersonation().byEmail(),
+                    request.getMethod(), request.getRequestURI());
+            return refuse(response, HttpStatus.FORBIDDEN,
+                    "Stop impersonating before using the super admin surface");
+        }
+
         if (!session.superAdmin()) {
             log.warn("User {} ({}) attempted super admin request {} {}",
                     session.userId(), session.email(), request.getMethod(), request.getRequestURI());

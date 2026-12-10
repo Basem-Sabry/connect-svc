@@ -73,10 +73,48 @@ public class SessionStore {
         Instant now = Instant.now();
         GatewaySession session = new GatewaySession(
                 id, chatwootAccessToken, pubsubToken, userId, accountId,
-                name, email, role, accounts, superAdmin, now, now);
+                name, email, role, accounts, superAdmin, null, now, now);
 
         sessions.put(id, session);
         log.debug("Created session for user {} on account {}", userId, accountId);
+        return session;
+    }
+
+    /**
+     * Creates a session that views Chatwoot as somebody else.
+     *
+     * <p><b>superAdmin is hard-coded false</b>, and must stay that way. An impersonated session
+     * carries the target's authority, not the operator's: were the flag carried across, whoever
+     * was being impersonated could be used to reach the super admin surface and impersonate
+     * again, and the audit trail would no longer say who was really acting.
+     *
+     * <p>The operator's own session is left in the store, untouched, so ending impersonation
+     * can return to it instead of demanding a fresh sign-in.
+     */
+    public GatewaySession createImpersonated(
+            String chatwootAccessToken,
+            String pubsubToken,
+            long userId,
+            long accountId,
+            String name,
+            String email,
+            String role,
+            java.util.List<GatewaySession.AccountMembership> accounts,
+            GatewaySession.Impersonation impersonation) {
+
+        if (impersonation == null) {
+            throw new IllegalArgumentException("An impersonated session must record who started it");
+        }
+
+        String id = newId();
+        Instant now = Instant.now();
+        GatewaySession session = new GatewaySession(
+                id, chatwootAccessToken, pubsubToken, userId, accountId,
+                name, email, role, accounts, false, impersonation, now, now);
+
+        sessions.put(id, session);
+        log.warn("Super admin {} ({}) began impersonating user {} ({})",
+                impersonation.byUserId(), impersonation.byEmail(), userId, email);
         return session;
     }
 
@@ -126,7 +164,10 @@ public class SessionStore {
                 current.userId(), accountId, current.name(), current.email(), role,
                 // superAdmin is carried through unchanged: Chatwoot models it on the user row,
                 // so switching account neither grants nor removes it.
-                current.accounts(), current.superAdmin(), current.createdAt(), Instant.now()));
+                // Likewise impersonation: switching account does not end it, and dropping it
+                // here would strand the operator in the target's session with no way back.
+                current.accounts(), current.superAdmin(), current.impersonation(),
+                current.createdAt(), Instant.now()));
 
         if (updated != null) {
             log.debug("Session {} switched to account {}", abbreviate(id), accountId);

@@ -160,18 +160,31 @@ public class AuthController {
                 .map(a -> Map.<String, Object>of("id", a.id(), "name", a.name(), "role", a.role()))
                 .toList();
 
-        return Map.of(
-                "id", session.userId(),
-                "name", session.name(),
-                "email", session.email(),
-                "role", session.role(),
-                "accountId", session.accountId(),
-                "accounts", accounts,
-                "isAdministrator", session.isAdministrator(),
-                // A BOOLEAN, never the privilege itself. The frontend uses it to decide what to
-                // render; every super admin endpoint re-checks the session server-side, so a
-                // client that forges this value gains nothing.
-                "isSuperAdmin", session.superAdmin());
+        // A LinkedHashMap, not Map.of: the impersonation fields are null on an ordinary
+        // session, and Map.of rejects a null value.
+        java.util.Map<String, Object> view = new java.util.LinkedHashMap<>();
+        view.put("id", session.userId());
+        view.put("name", session.name());
+        view.put("email", session.email());
+        view.put("role", session.role());
+        view.put("accountId", session.accountId());
+        view.put("accounts", accounts);
+        view.put("isAdministrator", session.isAdministrator());
+        // A BOOLEAN, never the privilege itself. The frontend uses it to decide what to
+        // render; every super admin endpoint re-checks the session server-side, so a
+        // client that forges this value gains nothing.
+        //
+        // False throughout an impersonation, because the session genuinely is not a super
+        // admin one - see SessionStore#createImpersonated.
+        view.put("isSuperAdmin", session.superAdmin());
+
+        // Lets the frontend show who is really acting, and offer the way out. Without this the
+        // operator has no way to tell an impersonated session from their own.
+        view.put("impersonating", session.isImpersonating());
+        view.put("impersonatedBy",
+                session.isImpersonating() ? session.impersonation().byEmail() : null);
+
+        return view;
     }
 
     private ResponseCookie sessionCookie(String value, Duration maxAge) {
