@@ -3,7 +3,7 @@ package com.example.chatwoot.gateway.config;
 import com.zaxxer.hikari.HikariDataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,9 +19,13 @@ import javax.sql.DataSource;
  * gateway must keep running perfectly well with no database configured at all - super admin is an
  * optional surface, and the rest of the gateway does not touch a database.
  *
- * <p>The whole configuration is conditional on {@code gateway.chatwoot-db.url} being SET. It is
- * therefore absent from application.yml rather than present-but-empty: an empty value still counts
- * as present to {@code @ConditionalOnProperty}, which would switch the pool on with no url.
+ * <p>The whole configuration is conditional on {@code gateway.chatwoot-db.url} being set to
+ * something NON-BLANK. {@code @ConditionalOnProperty} is not enough: an empty value counts as
+ * present to it, so {@code url: ""} switched the pool on with no url and every query then failed
+ * with "dataSource or jdbcUrl is required" instead of degrading. Not hypothetical - the
+ * test-classpath config added for S119 set exactly that, and an unrelated test is what noticed.
+ * {@code @ConditionalOnExpression} treats absent and blank alike, which is also what a blank
+ * {@code GATEWAY_CHATWOOT_DB_URL} in a deployment ought to mean.
  * Consumers inject {@code ObjectProvider<JdbcTemplate>} and degrade when it is missing.
  *
  * <p>Read-only is enforced in three independent places rather than trusted once:
@@ -36,7 +40,7 @@ import javax.sql.DataSource;
  * the deployment should not skip it.
  */
 @Configuration
-@ConditionalOnProperty(prefix = "gateway.chatwoot-db", name = "url")
+@ConditionalOnExpression("!'${gateway.chatwoot-db.url:}'.isBlank()")
 public class ChatwootDbConfig {
 
     private static final Logger log = LoggerFactory.getLogger(ChatwootDbConfig.class);

@@ -15,6 +15,7 @@ import org.springframework.util.StreamUtils;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -126,10 +127,21 @@ public class ChatwootProxyController {
             // unchanged rather than replacing them with a gateway-flavoured message.
             return relay(e.getStatusCode().value(), e.getResponseHeaders(), e.getResponseBodyAsByteArray());
 
+        } catch (ResourceAccessException e) {
+            // Deliberately NOT handled here. UpstreamAdvice distinguishes "could not connect"
+            // (503) from "answered too slowly" (504) and gives the same answer for every route
+            // in the gateway, which this catch block could not - it only sees the proxy.
+            throw e;
+
         } catch (Exception e) {
-            log.error("Proxy call to {} failed", target, e);
-            return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
-                    .body(Map.of("message", "Chatwoot is unreachable"));
+            // Whatever reaches here is the GATEWAY's fault, not Chatwoot's. The previous version
+            // answered "Chatwoot is unreachable" to anything at all, so a bug in relay() or a
+            // header-mapping mistake was reported as a dependency outage and investigated in the
+            // wrong system entirely.
+            log.error("Proxy call to {} failed inside the gateway", target, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("message", "The gateway failed while proxying this request. "
+                            + "The details are in the gateway log."));
         }
     }
 

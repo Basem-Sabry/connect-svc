@@ -8,7 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,10 +18,11 @@ import javax.sql.DataSource;
 /**
  * Builds the audit store, and the table it writes to.
  *
- * <p>Conditional on {@code gateway.audit-db.url} being SET, for the same reason as
- * {@code ChatwootDbConfig}: an empty value still counts as present to
- * {@code @ConditionalOnProperty}, which would switch a pool on with no url. When it is absent the
- * {@link LoggingAuditLog} fallback is used instead and the gateway starts normally.
+ * <p>Conditional on {@code gateway.audit-db.url} being NON-BLANK, for the same reason as
+ * {@code ChatwootDbConfig}: an empty value counts as present to {@code @ConditionalOnProperty},
+ * which would switch a pool on with no url. {@code @ConditionalOnExpression} treats absent and
+ * blank alike. When it is either, the {@link LoggingAuditLog} fallback is used and the gateway
+ * starts normally.
  *
  * <p>This datasource is <b>writable</b> - the only writable one in the gateway. It must point at a
  * database the gateway owns, not at Chatwoot's: a writable role on Chatwoot's database would undo
@@ -34,7 +35,7 @@ public class AuditDbConfig {
     private static final Logger log = LoggerFactory.getLogger(AuditDbConfig.class);
 
     @Configuration
-    @ConditionalOnProperty(prefix = "gateway.audit-db", name = "url")
+    @ConditionalOnExpression("!'${gateway.audit-db.url:}'.isBlank()")
     static class Durable {
 
         @Bean
