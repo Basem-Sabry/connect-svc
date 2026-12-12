@@ -171,7 +171,24 @@ public class AgentProvisioningController {
         fields.put("email", request.email());
         fields.put("password", request.password());
 
-        JsonNode created = platform.createUser(fields);
+        JsonNode created;
+        try {
+            created = platform.createUser(fields);
+
+        } catch (PlatformApiClient.PlatformCallFailed e) {
+            // Chatwoot REFUSED to create the user, and its reason is the whole value here: a
+            // password failing its complexity rules arrives on this path. Letting it escape
+            // turned "your password needs a capital letter" into a bare 500 in the console --
+            // the blank wall SuperAdminAdvice exists to prevent. That advice is deliberately
+            // scoped to its own package so it cannot swallow other controllers' errors, which
+            // is correct, and means this path has to answer for itself.
+            //
+            // Nothing was created, so there is nothing to roll back.
+            audit.record(event(session, http, "agent.provision", null, AuditEvent.FAILED,
+                    Map.of("email", request.email(), "role", role,
+                            "reason", "chatwoot refused the user: " + e.status())));
+            return ResponseEntity.status(e.status()).body(Map.of("message", e.getMessage()));
+        }
         long userId = created.path("id").asLong();
 
         // Chatwoot's platform create is `User.from_email(email) || User.new(params)`, so an email
