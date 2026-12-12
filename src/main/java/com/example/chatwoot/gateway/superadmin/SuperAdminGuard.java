@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.cors.CorsUtils;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.util.Optional;
@@ -53,6 +54,25 @@ public class SuperAdminGuard implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
+
+        // A CORS preflight never carries cookies - browsers do not send credentials on one - so
+        // it cannot satisfy the session check below and used to be refused with 401. That 401
+        // does not reach the page as a 401: a preflight whose status is not 2xx fails the CORS
+        // check instead, so every WRITE to this namespace surfaced in the browser as an opaque
+        // "CORS error" and the real request was never sent at all. Reads were unaffected, which
+        // is what made it look like a CORS misconfiguration rather than this interceptor: a
+        // plain GET is a simple request and is not preflighted.
+        //
+        // Spring MVC keeps registered interceptors on the preflight chain
+        // (AbstractHandlerMapping#getCorsHandlerExecutionChain), which is why this runs at all.
+        //
+        // Letting a preflight through grants nothing. Its only answer is whether the browser MAY
+        // send the real request; that request arrives separately and is checked here as usual.
+        // The test is exact - OPTIONS plus Origin plus Access-Control-Request-Method - so a bare
+        // OPTIONS probe of this namespace is still refused.
+        if (CorsUtils.isPreFlightRequest(request)) {
+            return true;
+        }
 
         Optional<GatewaySession> maybeSession = sessions.find(readSessionId(request));
 

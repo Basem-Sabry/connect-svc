@@ -14,8 +14,10 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -168,5 +170,51 @@ class SuperAdminAccessTest {
         mvc.perform(get("/api/superadmin/not-a-real-section").cookie(new Cookie(COOKIE, session.id())))
                 .andExpect(status().isNotFound())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("No such super admin endpoint")));
+    }
+
+    /**
+     * A CORS preflight has to pass this guard without a session.
+     *
+     * <p>Browsers never send cookies on a preflight, so the guard refused it with 401 - and a
+     * preflight whose status is not 2xx fails the CORS check rather than surfacing as a 401.
+     * Every WRITE to this namespace therefore died in the browser as an opaque "CORS error"
+     * with the real request never sent. Reads were fine, because a plain GET is a simple
+     * request and is never preflighted, which is what disguised the cause.
+     */
+    @Test
+    void letsACorsPreflightThroughWithoutASession() throws Exception {
+        mvc.perform(options("/api/superadmin/users")
+                        .header("Origin", "http://localhost:9000")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "content-type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:9000"))
+                .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+    }
+
+    /**
+     * Passing preflights through must not open the namespace to a bare OPTIONS probe: the check
+     * is for a real preflight, which needs Origin and Access-Control-Request-Method as well.
+     */
+    @Test
+    void stillRefusesAPlainOptionsRequestThatIsNotAPreflight() throws Exception {
+        mvc.perform(options("/api/superadmin/users"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Not signed in"));
+    }
+
+    /** The preflight is an answer about permission, not a request: it must not be charged. */
+    @Test
+    void doesNotSpendTheRateLimitOnAPreflight() throws Exception {
+        for (int i = 0; i < 40; i++) {
+            mvc.perform(options("/api/superadmin/users")
+                            .header("Origin", "http://localhost:9000")
+                            .header("Access-Control-Request-Method", "POST"))
+                    .andExpect(status().isOk());
+        }
+
+        GatewaySession session = signIn(true);
+        mvc.perform(get("/api/superadmin/status").cookie(new Cookie(COOKIE, session.id())))
+                .andExpect(status().isOk());
     }
 }
